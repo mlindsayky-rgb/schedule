@@ -1632,12 +1632,13 @@ function autoCloseWeek(silent=true){
   if(S.weekHistory.find(w=>w.weekStart===weekStart))return;
   const weekDates=getWeekDates(lastMonday);
   const wKey=isoDate(lastMonday);
-  const wc=S.weekSlots[wKey]||[];
-  // Get IDs of slots marked OUT for this week
-  const outIds=new Set(wc.filter(s=>s._outThisWeek).map(s=>s.id));
+  // Single source of truth — the same slots Week at a Glance reads, so the two totals agree.
+  // getWeekSlots returns the week's own list when one exists (deletions and week-only adds
+  // included), otherwise the template.
+  const weekSlots=getWeekSlots(lastMonday);
   const entries=[];
   weekDates.forEach(({day,date})=>{
-    const daySlots=S.slots.filter(s=>s.day===day).sort((a,b)=>a.startM-b.startM);
+    const daySlots=weekSlots.filter(s=>s.day===day).sort((a,b)=>a.startM-b.startM);
     // Check if PTO day
     const isPTO=ptoDates().includes(date);
     if(isPTO){
@@ -1646,26 +1647,15 @@ function autoCloseWeek(silent=true){
     }
     daySlots.forEach(s=>{
       if(s.type==='blocked'||s.type==='team-meeting')return;
-      if(outIds.has(s.id))return; // Skip OUT this week slots
-      if(ss(s)==='available')return; // Skip unfilled open slots
+      if(s._outThisWeek)return; // Skip OUT this week slots
+      const st=ss(s);
+      // The week is closed, so a Live Ball that was on the schedule ran — count it even if
+      // attendance was never entered. Matches the Week at a Glance rule.
+      const worked=st==='booked'||st==='partial'||st==='full'||st==='fixed'||s.type==='liveball';
+      if(!worked)return; // unfilled open slot
       const hrs=shr(s);
-      if(hrs===0)return;
-      let label=s.label;
-      // For private lessons try to match full name from people
-      if(s.type==='private'&&s.roster&&s.roster.length){
-        const lastName=s.roster[0];
-        const matches=S.people.filter(p=>p.name.split(' ').pop().toLowerCase()===lastName.toLowerCase());
-        if(matches.length===1)label=`Lesson — ${matches[0].name}`;
-        else if(matches.length>1)label=`Lesson — ${lastName} (multiple matches)`;
-        else label=`Lesson — ${lastName}`;
-      }
-      entries.push({date,day,label,hours:hrs,type:s.type,slotId:s.id});
-    });
-    // Add week-only slots (added just for this week, not in template)
-    wc.filter(s=>s.day===day&&!S.slots.find(x=>x.id===s.id)&&!s._outThisWeek).forEach(s=>{
-      if(ss(s)==='available')return; // Skip unfilled open slots
-      const hrs=shr(s);
-      if(hrs>0)entries.push({date,day,label:s.label,hours:hrs,type:s.type,slotId:s.id});
+      if(hrs<=0)return; // guards reversed start/end times
+      entries.push({date,day,label:s.label,hours:hrs,type:s.type,slotId:s.id});
     });
   });
   const record={weekStart,weekEnd,closedAt:new Date().toISOString(),entries};
