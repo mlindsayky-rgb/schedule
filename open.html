@@ -115,7 +115,8 @@ function computeOpenings(){
         if(ss(s)!=='available')return;
         if(date===todayStr&&s.endM<=nowM)return; // already passed today
         // Claimed (awaiting confirmation) slots stay listed but show as taken
-        out.push({id:s.id,date,day,startM:s.startM,endM:s.endM,taken:!!PENDING[s.id]});
+        const wk=isoDate(monday);
+        out.push({id:s.id,wk,uid:wk+'-'+s.id,date,day,startM:s.startM,endM:s.endM,taken:!!(PENDING[wk+':'+s.id]||PENDING[s.id])});
       });
     });
   });
@@ -135,43 +136,45 @@ function render(){
   app.innerHTML=Object.keys(byDate).sort().map(date=>{
     const label=fmtDateLong(new Date(date+'T12:00:00'));
     const cards=byDate[date].map(o=>`
-      <div class="slot-card${o.taken?' taken':''}" id="card-${o.id}">
+      <div class="slot-card${o.taken?' taken':''}" id="card-${o.uid}">
         <div>
           <div class="slot-time">${mtd(o.startM)}–${mtd(o.endM)}</div>
           <div class="slot-label">Private lesson</div>
         </div>
-        <div id="action-${o.id}">${o.taken?'<span class="taken-tag">No longer available</span>':`<button class="claim-btn" onclick="showClaimForm(${o.id})">Claim this spot</button>`}</div>
+        <div id="action-${o.uid}">${o.taken?'<span class="taken-tag">No longer available</span>':`<button class="claim-btn" onclick="showClaimForm(${o.id},'${o.wk}')">Claim this spot</button>`}</div>
       </div>`).join('');
     return `<div class="day-group"><div class="day-label">${label}</div>${cards}</div>`;
   }).join('');
 }
 
-function showClaimForm(slotId){
-  const el=document.getElementById(`action-${slotId}`);
+function showClaimForm(slotId,wk){
+  const uid=wk+'-'+slotId;
+  const el=document.getElementById(`action-${uid}`);
   el.innerHTML=`
     <div class="claim-form" style="min-width:220px">
-      <input id="name-${slotId}" type="text" placeholder="Your name" autocomplete="name">
+      <input id="name-${uid}" type="text" placeholder="Your name" autocomplete="name">
       <div class="row">
         <button class="cancel" onclick="render()">Cancel</button>
-        <button class="go" onclick="submitClaim(${slotId})">Submit</button>
+        <button class="go" onclick="submitClaim(${slotId},'${wk}')">Submit</button>
       </div>
     </div>`;
-  document.getElementById(`name-${slotId}`).focus();
+  document.getElementById(`name-${uid}`).focus();
 }
 
-async function submitClaim(slotId){
-  const input=document.getElementById(`name-${slotId}`);
+async function submitClaim(slotId,wk){
+  const uid=wk+'-'+slotId,key=wk+':'+slotId;
+  const input=document.getElementById(`name-${uid}`);
   const name=(input.value||'').trim();
   if(!name){input.focus();return;}
-  const el=document.getElementById(`action-${slotId}`);
+  const el=document.getElementById(`action-${uid}`);
   el.innerHTML='<span class="claimed-tag">Submitting&hellip;</span>';
   // Re-read pendingClaims fresh right before writing, to minimize overwriting a concurrent claim
   const fresh=(await dbGet('pendingClaims'))||{};
-  if(fresh[slotId]){
+  if(fresh[key]||fresh[slotId]){
     el.innerHTML='<span class="taken-tag">No longer available — just claimed</span>';
     return;
   }
-  fresh[slotId]={name,note:'',claimedAt:new Date().toISOString()};
+  fresh[key]={name,note:'',claimedAt:new Date().toISOString(),week:wk,slotId};
   const ok=await dbSave('pendingClaims',fresh);
   if(ok){
     PENDING=fresh;
