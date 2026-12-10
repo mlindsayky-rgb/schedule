@@ -1,6 +1,196 @@
 <!DOCTYPE html>
-<html><head><title>Booking – Coming Soon</title></head>
-<body style="font-family:sans-serif;text-align:center;padding:60px;color:#333">
-  <h2>Lesson Booking</h2>
-  <p>This page is under construction. Check back soon!</p>
+<html lang="en"><head>
+<meta http-equiv="content-type" content="text/html; charset=UTF-8">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lesson Booking</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Georgia,'Times New Roman',serif;font-size:15px;color:#1a1a2e;background:#faf8f4;padding:20px}
+:root{
+  --navy:#1a1a2e;--navy-mid:#2d2d5e;
+  --green:#2d6a4f;--green-soft:#40916c;--green-pale:#d8f3dc;
+  --amber:#b5510a;--amber-pale:#fef3e2;
+  --cream:#faf8f4;--cream-dark:#f0ece4;--gray:#6b7280;
+  --white:#ffffff;--border:#ddd8d0;
+}
+.wrap{max-width:480px;margin:0 auto}
+h1{color:var(--navy);font-size:21px;text-align:center;margin-bottom:4px}
+.sub{text-align:center;color:var(--gray);font-size:12px;font-style:italic;margin-bottom:24px}
+.day-group{margin-bottom:18px}
+.day-label{font-size:12px;font-weight:bold;letter-spacing:.04em;text-transform:uppercase;color:var(--gray);margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid var(--border)}
+.slot-card{background:var(--white);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.slot-time{font-size:15px;color:var(--navy);font-weight:bold}
+.slot-label{font-size:12px;color:var(--gray);margin-top:2px}
+.claim-btn{background:var(--green);color:#fff;border:none;border-radius:6px;padding:9px 16px;font-family:Georgia,serif;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.claim-btn:hover{background:var(--green-soft)}
+.claim-form{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.claim-form input{font-family:Georgia,serif;font-size:14px;padding:9px 10px;border:1px solid var(--border);border-radius:6px}
+.claim-form .row{display:flex;gap:8px}
+.claim-form button{font-family:Georgia,serif;font-size:13px;font-weight:600;border:none;border-radius:6px;padding:9px 14px;cursor:pointer}
+.claim-form .go{background:var(--green);color:#fff;flex:1}
+.claim-form .cancel{background:var(--cream-dark);color:var(--navy)}
+.claimed-tag{font-size:12px;color:var(--amber);font-style:italic;background:var(--amber-pale);padding:6px 10px;border-radius:6px}
+.pending-tag{font-size:12px;color:var(--green);font-style:italic;background:var(--green-pale);padding:6px 10px;border-radius:6px}
+.empty, .loading, .error{text-align:center;color:var(--gray);font-style:italic;padding:40px 10px}
+.error{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lesson Booking</h1>
+  <p class="sub">Open slots with Mike — tap one to claim it</p>
+  <div id="app"><div class="loading">Loading openings&hellip;</div></div>
+</div>
+
+<script>
+// ── SUPABASE (same project/anon key as the main schedule app) ──
+const SURL='https://vztyrxqdnqzvkfwfnipt.supabase.co';
+const SKEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ6dHlyeHFkbnF6dmtmd2ZuaXB0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkwODc3NDAsImV4cCI6MjA5NDY2Mzc0MH0.HCVqqQ_i6ETY8EL19Is1pHVn2qj8hFXqMnCd4ifH0E8';
+const TBL='schedule_data';
+const H={'apikey':SKEY,'Authorization':`Bearer ${SKEY}`,'Content-Type':'application/json'};
+async function dbGet(k){try{const r=await fetch(`${SURL}/rest/v1/${TBL}?key=eq.${encodeURIComponent(k)}&select=value`,{headers:H});const d=await r.json();return(d&&d.length)?JSON.parse(d[0].value):null;}catch(e){return null;}}
+async function dbSave(k,v){
+  const body=JSON.stringify({key:k,value:JSON.stringify(v)});
+  const r=await fetch(`${SURL}/rest/v1/${TBL}?key=eq.${encodeURIComponent(k)}`,{method:'PATCH',headers:{...H,'Prefer':'return=representation'},body});
+  if(r.ok)return true;
+  const ins=await fetch(`${SURL}/rest/v1/${TBL}`,{method:'POST',headers:{...H,'Prefer':'return=minimal'},body});
+  return ins.ok;
+}
+
+// ── shared helpers / constants (ported from the main app) ──
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday'];
+const LT={
+  'private':{cap:1,fixed:false},'group':{cap:4,fixed:false},'liveball':{cap:0,fixed:false},
+  'camp':{cap:12,fixed:false},'adult-team':{cap:0,fixed:true},'hp-clinic':{cap:0,fixed:true},
+  'team-meeting':{cap:0,fixed:true},'appointment':{cap:0,fixed:true},'blocked':{cap:0,fixed:true},
+};
+const isF=t=>LT[t]&&LT[t].fixed;
+function ss(s){
+  if(isF(s.type))return'fixed';
+  if(s.status==='blocked')return'blocked';
+  if(s.type==='liveball')return s.attendance>0?'full':'available';
+  if(s.status==='booked')return'booked';
+  const cap=LT[s.type]?.cap||1,f=s.roster.length;
+  if(f===0)return'available';
+  if(f>=cap)return'full';
+  if(f>0)return'partial';
+  return'available';
+}
+function mtd(m){const h=Math.floor(m/60),mm=m%60,ap=h<12?'AM':'PM',h12=h===0?12:h>12?h-12:h;return`${h12}:${String(mm).padStart(2,'0')} ${ap}`;}
+function mondayOf(date){const d=new Date(date);const dow=d.getDay();const diff=dow===0?-6:1-dow;d.setDate(d.getDate()+diff);d.setHours(0,0,0,0);return d;}
+function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
+function isoDate(d){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return`${y}-${m}-${day}`;}
+function fmtDateLong(d){return d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});}
+
+let SLOTS=[], WEEKSLOTS={}, PENDING={}, LIFE=[];
+
+function getWeekSlots(monday){
+  const key=isoDate(monday);
+  if(WEEKSLOTS[key])return WEEKSLOTS[key];
+  return SLOTS;
+}
+function onVacation(dateStr){
+  return LIFE.some(e=>e.type==='vacation'&&!e.archived&&dateStr>=e.startDate&&dateStr<=e.endDate);
+}
+
+function computeOpenings(){
+  const now=new Date();
+  const todayStr=isoDate(now);
+  const nowM=now.getHours()*60+now.getMinutes();
+  const thisMonday=mondayOf(now);
+  const nextMonday=addDays(thisMonday,7);
+  const out=[];
+  [thisMonday,nextMonday].forEach(monday=>{
+    const weekSlots=getWeekSlots(monday);
+    DAYS.forEach((day,i)=>{
+      const date=isoDate(addDays(monday,i));
+      if(date<todayStr)return; // past date entirely
+      if(onVacation(date))return;
+      weekSlots.filter(s=>s.day===day).forEach(s=>{
+        if(s.type!=='private')return; // only private lesson gaps are claimable here
+        if(ss(s)!=='available')return;
+        if(PENDING[s.id])return; // already claimed, awaiting confirmation
+        if(date===todayStr&&s.endM<=nowM)return; // already passed today
+        out.push({id:s.id,date,day,startM:s.startM,endM:s.endM});
+      });
+    });
+  });
+  out.sort((a,b)=>a.date===b.date?a.startM-b.startM:a.date<b.date?-1:1);
+  return out;
+}
+
+function render(){
+  const app=document.getElementById('app');
+  const openings=computeOpenings();
+  if(!openings.length){
+    app.innerHTML='<div class="empty">No open lesson slots right now — check back soon!</div>';
+    return;
+  }
+  const byDate={};
+  openings.forEach(o=>{(byDate[o.date]=byDate[o.date]||[]).push(o);});
+  app.innerHTML=Object.keys(byDate).sort().map(date=>{
+    const label=fmtDateLong(new Date(date+'T12:00:00'));
+    const cards=byDate[date].map(o=>`
+      <div class="slot-card" id="card-${o.id}">
+        <div>
+          <div class="slot-time">${mtd(o.startM)}–${mtd(o.endM)}</div>
+          <div class="slot-label">Private lesson</div>
+        </div>
+        <div id="action-${o.id}"><button class="claim-btn" onclick="showClaimForm(${o.id})">Claim this spot</button></div>
+      </div>`).join('');
+    return `<div class="day-group"><div class="day-label">${label}</div>${cards}</div>`;
+  }).join('');
+}
+
+function showClaimForm(slotId){
+  const el=document.getElementById(`action-${slotId}`);
+  el.innerHTML=`
+    <div class="claim-form" style="min-width:220px">
+      <input id="name-${slotId}" type="text" placeholder="Your name" autocomplete="name">
+      <div class="row">
+        <button class="cancel" onclick="render()">Cancel</button>
+        <button class="go" onclick="submitClaim(${slotId})">Submit</button>
+      </div>
+    </div>`;
+  document.getElementById(`name-${slotId}`).focus();
+}
+
+async function submitClaim(slotId){
+  const input=document.getElementById(`name-${slotId}`);
+  const name=(input.value||'').trim();
+  if(!name){input.focus();return;}
+  const el=document.getElementById(`action-${slotId}`);
+  el.innerHTML='<span class="claimed-tag">Submitting&hellip;</span>';
+  // Re-read pendingClaims fresh right before writing, to minimize overwriting a concurrent claim
+  const fresh=(await dbGet('pendingClaims'))||{};
+  if(fresh[slotId]){
+    el.innerHTML='<span class="claimed-tag">Just claimed by someone else</span>';
+    return;
+  }
+  fresh[slotId]={name,note:'',claimedAt:new Date().toISOString()};
+  const ok=await dbSave('pendingClaims',fresh);
+  if(ok){
+    PENDING=fresh;
+    el.innerHTML='<span class="pending-tag">&#10003; Claimed — pending confirmation</span>';
+  } else {
+    el.innerHTML='<span class="claimed-tag">Something went wrong — try again</span>';
+  }
+}
+
+(async function init(){
+  const [slots,weekSlots,pending,life]=await Promise.all([
+    dbGet('slots'),dbGet('weekSlots'),dbGet('pendingClaims'),dbGet('lifeEvents')
+  ]);
+  if(slots===null){
+    document.getElementById('app').innerHTML='<div class="error">Could not load the schedule right now. Please try again later.</div>';
+    return;
+  }
+  SLOTS=slots||[];
+  WEEKSLOTS=weekSlots||{};
+  PENDING=pending||{};
+  LIFE=life||[];
+  render();
+})();
+</script>
 </body></html>
