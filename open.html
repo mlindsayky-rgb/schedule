@@ -184,12 +184,12 @@ async function submitClaim(slotId,wk){
   }
 }
 
-(async function init(){
+async function load(initial){
   const [slots,weekSlots,pending,life]=await Promise.all([
     dbGet('slots'),dbGet('weekSlots'),dbGet('pendingClaims'),dbGet('lifeEvents')
   ]);
   if(slots===null){
-    document.getElementById('app').innerHTML='<div class="error">Could not load the schedule right now. Please try again later.</div>';
+    if(initial)document.getElementById('app').innerHTML='<div class="error">Could not load the schedule right now. Please try again later.</div>';
     return;
   }
   SLOTS=slots||[];
@@ -197,6 +197,17 @@ async function submitClaim(slotId,wk){
   PENDING=pending||{};
   LIFE=life||[];
   render();
-})();
+}
+// Keep the page showing current status (claimed / released) while it stays
+// open — but never while someone is mid-way through a claim.
+function refresh(){
+  if(document.hidden)return;
+  if(document.querySelector('.claim-form, .pending-tag, .claimed-tag'))return;
+  load(false);
+}
+document.addEventListener('visibilitychange',refresh);
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
+setInterval(refresh,60000);
+load(true);
 </script>
 </body></html>
