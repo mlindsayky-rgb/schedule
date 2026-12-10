@@ -1166,10 +1166,9 @@ DAYS.forEach(d=>bd[d]=[]);viewSlots.forEach(s=>{if(bd[s.day])bd[s.day].push(s)})
             return`<div class="slot" style="background:#fff7ed;border-color:#fed7aa;cursor:pointer" onclick="openClaimModal(${s.id})">
               <span class="slot-time">${sdsp(s)}</span>
               <div class="slot-body">
-                <div class="slot-lbl">${s.label}</div>
-                <div class="slot-meta"><span class="tbadge ${l.cls}">${l.label}</span><span style="font-size:11px;color:#d97706;font-style:italic;margin-left:4px">Claimed by ${claim.name}</span></div>
+                <div class="slot-lbl">Lesson — ${claim.name}</div>
+                <div class="slot-meta"><span style="font-size:10px;background:#d97706;color:#fff;padding:3px 9px;border-radius:20px;font-weight:600">Pending</span></div>
               </div>
-              <div class="slot-right"><span style="font-size:10px;background:#d97706;color:#fff;padding:3px 9px;border-radius:20px;font-weight:600">Pending</span></div>
             </div>`;
           }
           return`<div class="slot ${st2}${m?'':' readonly'}"${m?` onclick="editSlot(${s.id})"`:''}>
