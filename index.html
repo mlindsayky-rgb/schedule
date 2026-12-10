@@ -1509,18 +1509,17 @@ function releaseClaim(slotId){
 function shareOpenSlots(){
   const thisMonday=mondayOf(new Date());
   const nextMonday=addDays(thisMonday,7);
-  // Check for open slots this week and next
-  const hasOpen=S.slots.some(s=>{
+  // Check for open slots this week and next — use each week's own slot list
+  // (getWeekSlots respects OUT-this-week overrides; S.slots alone is just the template)
+  const weekHasOpen=(monday)=>getWeekSlots(monday).some(s=>{
     if(ss(s)!=='available')return false;
-    // Check not on vacation
     const dayIdx=DAYS.indexOf(s.day);
     if(dayIdx===-1)return false;
-    const thisDate=isoDate(addDays(thisMonday,dayIdx));
-    const nextDate=isoDate(addDays(nextMonday,dayIdx));
-    const thisVac=S.lifeEvents.some(e=>e.type==='vacation'&&!e.archived&&thisDate>=e.startDate&&thisDate<=e.endDate);
-    const nextVac=S.lifeEvents.some(e=>e.type==='vacation'&&!e.archived&&nextDate>=e.startDate&&nextDate<=e.endDate);
-    return !thisVac||!nextVac;
+    const date=isoDate(addDays(monday,dayIdx));
+    const onVac=S.lifeEvents.some(e=>e.type==='vacation'&&!e.archived&&date>=e.startDate&&date<=e.endDate);
+    return !onVac;
   });
+  const hasOpen=weekHasOpen(thisMonday)||weekHasOpen(nextMonday);
   if(!hasOpen){
     sm(`<h3>No Open Slots</h3>
       <p style="font-size:13px;color:#6b7280;margin-bottom:16px;font-style:italic">There are no open lesson slots for this week or next — nothing to share right now.</p>
