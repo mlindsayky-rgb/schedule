@@ -30,6 +30,9 @@ h1{color:var(--navy);font-size:21px;text-align:center;margin-bottom:4px}
 .claim-form button{font-family:Georgia,serif;font-size:13px;font-weight:600;border:none;border-radius:6px;padding:9px 14px;cursor:pointer}
 .claim-form .go{background:var(--green);color:#fff;flex:1}
 .claim-form .cancel{background:var(--cream-dark);color:var(--navy)}
+.slot-card.taken{opacity:.6;background:var(--cream-dark)}
+.slot-card.taken .slot-time{text-decoration:line-through}
+.taken-tag{font-size:12px;color:var(--gray,#6b7280);font-style:italic;white-space:nowrap}
 .claimed-tag{font-size:12px;color:var(--amber);font-style:italic;background:var(--amber-pale);padding:6px 10px;border-radius:6px}
 .pending-tag{font-size:12px;color:var(--green);font-style:italic;background:var(--green-pale);padding:6px 10px;border-radius:6px}
 .empty, .loading, .error{text-align:center;color:var(--gray);font-style:italic;padding:40px 10px}
@@ -110,9 +113,10 @@ function computeOpenings(){
       weekSlots.filter(s=>s.day===day).forEach(s=>{
         if(s.type!=='private')return; // only private lesson gaps are claimable here
         if(ss(s)!=='available')return;
-        if(PENDING[s.id])return; // already claimed, awaiting confirmation
         if(date===todayStr&&s.endM<=nowM)return; // already passed today
-        out.push({id:s.id,date,day,startM:s.startM,endM:s.endM});
+        // Claimed (awaiting confirmation) slots stay listed but show as taken
+        const wk=isoDate(monday);
+        out.push({id:s.id,wk,uid:wk+'-'+s.id,date,day,startM:s.startM,endM:s.endM,taken:!!(PENDING[wk+':'+s.id]||PENDING[s.id])});
       });
     });
   });
@@ -123,7 +127,7 @@ function computeOpenings(){
 function render(){
   const app=document.getElementById('app');
   const openings=computeOpenings();
-  if(!openings.length){
+  if(!openings.some(o=>!o.taken)){
     app.innerHTML='<div class="empty">No open lesson slots right now — check back soon!</div>';
     return;
   }
@@ -132,43 +136,45 @@ function render(){
   app.innerHTML=Object.keys(byDate).sort().map(date=>{
     const label=fmtDateLong(new Date(date+'T12:00:00'));
     const cards=byDate[date].map(o=>`
-      <div class="slot-card" id="card-${o.id}">
+      <div class="slot-card${o.taken?' taken':''}" id="card-${o.uid}">
         <div>
           <div class="slot-time">${mtd(o.startM)}–${mtd(o.endM)}</div>
           <div class="slot-label">Private lesson</div>
         </div>
-        <div id="action-${o.id}"><button class="claim-btn" onclick="showClaimForm(${o.id})">Claim this spot</button></div>
+        <div id="action-${o.uid}">${o.taken?'<span class="taken-tag">No longer available</span>':`<button class="claim-btn" onclick="showClaimForm(${o.id},'${o.wk}')">Claim this spot</button>`}</div>
       </div>`).join('');
     return `<div class="day-group"><div class="day-label">${label}</div>${cards}</div>`;
   }).join('');
 }
 
-function showClaimForm(slotId){
-  const el=document.getElementById(`action-${slotId}`);
+function showClaimForm(slotId,wk){
+  const uid=wk+'-'+slotId;
+  const el=document.getElementById(`action-${uid}`);
   el.innerHTML=`
     <div class="claim-form" style="min-width:220px">
-      <input id="name-${slotId}" type="text" placeholder="Your name" autocomplete="name">
+      <input id="name-${uid}" type="text" placeholder="Your name" autocomplete="name">
       <div class="row">
         <button class="cancel" onclick="render()">Cancel</button>
-        <button class="go" onclick="submitClaim(${slotId})">Submit</button>
+        <button class="go" onclick="submitClaim(${slotId},'${wk}')">Submit</button>
       </div>
     </div>`;
-  document.getElementById(`name-${slotId}`).focus();
+  document.getElementById(`name-${uid}`).focus();
 }
 
-async function submitClaim(slotId){
-  const input=document.getElementById(`name-${slotId}`);
+async function submitClaim(slotId,wk){
+  const uid=wk+'-'+slotId,key=wk+':'+slotId;
+  const input=document.getElementById(`name-${uid}`);
   const name=(input.value||'').trim();
   if(!name){input.focus();return;}
-  const el=document.getElementById(`action-${slotId}`);
+  const el=document.getElementById(`action-${uid}`);
   el.innerHTML='<span class="claimed-tag">Submitting&hellip;</span>';
   // Re-read pendingClaims fresh right before writing, to minimize overwriting a concurrent claim
   const fresh=(await dbGet('pendingClaims'))||{};
-  if(fresh[slotId]){
-    el.innerHTML='<span class="claimed-tag">Just claimed by someone else</span>';
+  if(fresh[key]||fresh[slotId]){
+    el.innerHTML='<span class="taken-tag">No longer available — just claimed</span>';
     return;
   }
-  fresh[slotId]={name,note:'',claimedAt:new Date().toISOString()};
+  fresh[key]={name,note:'',claimedAt:new Date().toISOString(),week:wk,slotId};
   const ok=await dbSave('pendingClaims',fresh);
   if(ok){
     PENDING=fresh;
@@ -178,12 +184,12 @@ async function submitClaim(slotId){
   }
 }
 
-(async function init(){
+async function load(initial){
   const [slots,weekSlots,pending,life]=await Promise.all([
     dbGet('slots'),dbGet('weekSlots'),dbGet('pendingClaims'),dbGet('lifeEvents')
   ]);
   if(slots===null){
-    document.getElementById('app').innerHTML='<div class="error">Could not load the schedule right now. Please try again later.</div>';
+    if(initial)document.getElementById('app').innerHTML='<div class="error">Could not load the schedule right now. Please try again later.</div>';
     return;
   }
   SLOTS=slots||[];
@@ -191,6 +197,17 @@ async function submitClaim(slotId){
   PENDING=pending||{};
   LIFE=life||[];
   render();
-})();
+}
+// Keep the page showing current status (claimed / released) while it stays
+// open — but never while someone is mid-way through a claim.
+function refresh(){
+  if(document.hidden)return;
+  if(document.querySelector('.claim-form, .pending-tag, .claimed-tag'))return;
+  load(false);
+}
+document.addEventListener('visibilitychange',refresh);
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
+setInterval(refresh,60000);
+load(true);
 </script>
 </body></html>

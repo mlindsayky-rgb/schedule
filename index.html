@@ -454,6 +454,9 @@ function dateInRange(dateStr,startStr,endStr){return dateStr>=startStr&&dateStr<
 // Current view week offset (0=this week)
 let weekOffset=0;
 let ccWeekOffset=0;
+// Pending claims are keyed per week ("YYYY-MM-DD:slotId"); bare slotId keys are legacy.
+function claimKey(wKey,slotId){return wKey+':'+slotId;}
+function getClaim(slotId,wKey){const pc=S.pendingClaims||{};return pc[claimKey(wKey,slotId)]||pc[slotId]||null;}
 function getViewMonday(){return addDays(mondayOf(new Date()),weekOffset*7);}
 
 // Find a slot by id in the currently-viewed week (week-only slots first, then template)
@@ -1173,15 +1176,14 @@ DAYS.forEach(d=>bd[d]=[]);viewSlots.forEach(s=>{if(bd[s.day])bd[s.day].push(s)})
               ${m?`<button class="btn btn-sm" style="font-size:10px;padding:3px 8px;background:#6b3f9e" onclick="editSlot(${s.id})">Edit</button>`:''}
             </div>`;
           }
-          const claim=S.pendingClaims&&S.pendingClaims[s.id];
+          const claim=getClaim(s.id,vKey);
           if(claim&&m){
-            return`<div class="slot" style="background:#fff7ed;border-color:#fed7aa;cursor:pointer" onclick="openClaimModal(${s.id})">
+            return`<div class="slot" style="background:#fff7ed;border-color:#fed7aa;cursor:pointer" onclick="openClaimModal(${s.id},'${vKey}')">
               <span class="slot-time">${sdsp(s)}</span>
               <div class="slot-body">
-                <div class="slot-lbl">${s.label}</div>
-                <div class="slot-meta"><span class="tbadge ${l.cls}">${l.label}</span><span style="font-size:11px;color:#d97706;font-style:italic;margin-left:4px">Claimed by ${claim.name}</span></div>
+                <div class="slot-lbl">Lesson — ${claim.name}</div>
+                <div class="slot-meta"><span style="font-size:10px;background:#d97706;color:#fff;padding:3px 9px;border-radius:20px;font-weight:600">Pending</span></div>
               </div>
-              <div class="slot-right"><span style="font-size:10px;background:#d97706;color:#fff;padding:3px 9px;border-radius:20px;font-weight:600">Pending</span></div>
             </div>`;
           }
           return`<div class="slot ${st2}${m?'':' readonly'}"${m?` onclick="editSlot(${s.id})"`:''}>
@@ -1362,7 +1364,7 @@ function _applyAddScope(scope){
   }
   _pendingSlot=null;
   cm();renderSchedule();}
-function notifySlot(day,sid){if(role!=='mike')return;const slot=findSlotInView(sid);if(!slot)return;const interested=S.people.filter(p=>p.notifyAll||p.days.includes(day));if(!interested.length){sm(`<h3>No One to Notify</h3><p style="font-size:13px;color:#6b7280;margin-bottom:12px">No people marked as interested in ${day}.</p><div class="ma"><button class="btn btn-sm bcx" onclick="cm()">Close</button></div>`);return;}const msg=nmsg(slot,day),enc=encodeURIComponent(msg);const links=interested.map(p=>`<a href="sms:${cp(p.phone)}?body=${enc}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 13px;border:1.5px solid #ddd8d0;border-radius:6px;font-size:13px;font-family:Georgia,serif;margin-bottom:8px;color:#1a1a2e;text-decoration:none;background:#faf8f4"><span>${p.name}</span><span style="color:#6b7280;font-size:11px;font-style:italic">${cp(p.phone)} \u203a</span></a>`).join('');sm(`<h3>&#x2708; Notify \u2014 ${day}</h3><div class="mp">${msg}</div><p style="font-size:11px;color:var(--gray);font-style:italic;margin-bottom:10px">Tap a name to open in Messages:</p>${links}<div class="ma"><button class="btn btn-sm bcx" onclick="cm()">Done</button></div>`);}
+function notifySlot(day,sid){if(role!=='mike')return;const slot=findSlotInView(sid);if(!slot)return;const interested=S.people.filter(p=>p.notifyAll||p.days.includes(day)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));if(!interested.length){sm(`<h3>No One to Notify</h3><p style="font-size:13px;color:#6b7280;margin-bottom:12px">No people marked as interested in ${day}.</p><div class="ma"><button class="btn btn-sm bcx" onclick="cm()">Close</button></div>`);return;}const msg=nmsg(slot,day),enc=encodeURIComponent(msg);const links=interested.map(p=>`<a href="sms:${cp(p.phone)}?body=${enc}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 13px;border:1.5px solid #ddd8d0;border-radius:6px;font-size:13px;font-family:Georgia,serif;margin-bottom:8px;color:#1a1a2e;text-decoration:none;background:#faf8f4"><span>${p.name}</span><span style="color:#6b7280;font-size:11px;font-style:italic">${cp(p.phone)} \u203a</span></a>`).join('');sm(`<h3>&#x2708; Notify \u2014 ${day}</h3><div class="mp">${msg}</div><p style="font-size:11px;color:var(--gray);font-style:italic;margin-bottom:10px">Tap a name to open in Messages:</p>${links}<div class="ma"><button class="btn btn-sm bcx" onclick="cm()">Done</button></div>`);}
 
 // ── CHILDCARE ──
 
@@ -1464,7 +1466,7 @@ function delP(id){if(role!=='mike')return;S.people=S.people.filter(p=>p.id!==id)
 function openEP(id){if(role!=='mike')return;const p=S.people.find(x=>x.id===id);if(!p)return;sm(`<h3>Edit Person</h3><div class="f"><label>Full name</label><input id="ep-n" value="${p.name}"></div><div class="f"><label>Phone</label><input id="ep-p" type="tel" value="${p.phone}" placeholder="5025551234" oninput="chph()"><div id="ep-ph" class="ph" style="${p.phone&&!pv(p.phone)?'display:block':''}">Digits only</div></div><div class="f"><label>Initials</label><input id="ep-i" value="${p.initials}" maxlength="3"></div><div class="f"><label><input type="checkbox" id="ep-a" style="width:auto;margin-right:6px" ${p.notifyAll?'checked':''}>Notify for all open slots</label></div><div class="ma"><button class="btn btn-sm bcx" onclick="cm()">Cancel</button><button class="btn btn-sm" onclick="svEP(${id})">Save</button></div>`);}
 function chph(){const i=document.getElementById('ep-p'),h=document.getElementById('ep-ph');if(i&&h)h.style.display=i.value&&!pv(i.value)?'block':'none';}
 function svEP(id){if(role!=='mike')return;const p=S.people.find(x=>x.id===id);if(!p)return;p.name=document.getElementById('ep-n').value.trim();p.phone=cp(document.getElementById('ep-p').value);p.initials=document.getElementById('ep-i').value.trim()||p.name.split(' ').map(w=>w[0]).join('').toUpperCase();p.notifyAll=document.getElementById('ep-a').checked;save();cm();renderPeople();}
-function openAddPerson(prefill=''){if(role!=='mike')return;sm(`<h3>Add Person</h3><div class="f"><label>Full name</label><input id="p-n" placeholder="First Last" value="${prefill}"></div><div class="f"><label>Phone</label><input id="p-p" type="tel" placeholder="5025551234" oninput="chphn()"><div id="p-ph" class="ph">Digits only</div></div><div class="f"><label>Initials (auto-filled if blank)</label><input id="p-i" maxlength="3" placeholder="JT"></div><div class="f"><label><input type="checkbox" id="p-a" style="width:auto;margin-right:6px">Notify for all open slots</label></div><div class="ma"><button class="btn btn-sm bcx" onclick="cm()">Cancel</button><button class="btn btn-sm" onclick="addP()">Add</button></div>`);}
+function openAddPerson(prefill=''){if(role!=='mike')return;sm(`<h3>Add Person</h3><div class="f"><label>Full name</label><input id="p-n" placeholder="First Last" value="${prefill}"></div><div class="f"><label>Phone</label><input id="p-p" type="tel" placeholder="5025551234" oninput="chphn()"><div id="p-ph" class="ph">Digits only</div></div><div class="f"><label>Initials (auto-filled if blank)</label><input id="p-i" maxlength="3" placeholder="JT"></div><div class="f"><label><input type="checkbox" id="p-a" style="width:auto;margin-right:6px" checked>Notify for all open slots</label></div><div class="ma"><button class="btn btn-sm bcx" onclick="cm()">Cancel</button><button class="btn btn-sm" onclick="addP()">Add</button></div>`);}
 function chphn(){const i=document.getElementById('p-p'),h=document.getElementById('p-ph');if(i&&h)h.style.display=i.value&&!pv(i.value)?'block':'none';}
 function addP(){if(role!=='mike')return;const n=document.getElementById('p-n').value.trim();if(!n)return;const p={id:S.nextId++,name:n,phone:cp(document.getElementById('p-p').value),initials:document.getElementById('p-i').value.trim()||n.split(' ').map(w=>w[0]).join('').toUpperCase(),days:[],notifyAll:document.getElementById('p-a').checked};S.people.push(p);save();cm();renderPeople();}
 
@@ -1476,9 +1478,9 @@ function addNote(){if(role!=='mike')return;const n={id:S.nextId++,date:document.
 
 
 
-function openClaimModal(slotId){
-  const claim=S.pendingClaims[slotId];if(!claim)return;
-  const s=S.slots.find(x=>x.id===slotId);if(!s)return;
+function openClaimModal(slotId,wKey){
+  const claim=getClaim(slotId,wKey);if(!claim)return;
+  const s=getWeekSlots(new Date(wKey+'T12:00:00')).find(x=>x.id===slotId);if(!s)return;
   sm(`<h3>&#128338; Pending Claim</h3>
     <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:12px 14px;margin-bottom:16px">
       <div style="font-weight:bold;font-size:15px;color:#92400e">${claim.name}</div>
@@ -1488,20 +1490,24 @@ function openClaimModal(slotId){
     </div>
     <p style="font-size:13px;color:#6b7280;margin-bottom:16px">Confirm to book this slot for ${claim.name}. Release to put it back as open.</p>
     <div class="ma">
-      <button class="btn btn-sm bdg" onclick="releaseClaim(${slotId})">Release</button>
+      <button class="btn btn-sm bdg" onclick="releaseClaim(${slotId},'${wKey}')">Release</button>
       <button class="btn btn-sm bcx" onclick="cm()">Later</button>
-      <button class="btn btn-sm" style="background:#2d6a4f" onclick="confirmClaim(${slotId})">Confirm</button>
+      <button class="btn btn-sm" style="background:#2d6a4f" onclick="confirmClaim(${slotId},'${wKey}')">Confirm</button>
     </div>`);
 }
-function confirmClaim(slotId){
-  const claim=S.pendingClaims[slotId];if(!claim)return;
-  const s=S.slots.find(x=>x.id===slotId);if(!s)return;
-  // Book the slot with their first name
+function confirmClaim(slotId,wKey){
+  const claim=getClaim(slotId,wKey);if(!claim)return;
+  // Book only this week's copy of the slot — a claim is a one-off (e.g. a sub
+  // lesson while the regular is out), never a change to the weekly template.
+  if(!S.weekSlots[wKey])S.weekSlots[wKey]=S.slots.map(x=>({...x}));
+  const s=S.weekSlots[wKey].find(x=>x.id===slotId);if(!s)return;
   s.status='booked';
   s.roster=[claim.name];
   s.label=`Lesson — ${claim.name}`;
+  s._outThisWeek=false;
+  s._claimedBy=claim.name;
   // Remove from pending
-  delete S.pendingClaims[slotId];
+  delete S.pendingClaims[claimKey(wKey,slotId)];delete S.pendingClaims[slotId];
   // Prompt to add to people
   save();cm();renderSchedule();
   setTimeout(()=>{
@@ -1512,9 +1518,9 @@ function confirmClaim(slotId){
   },200);
 }
 
-function releaseClaim(slotId){
+function releaseClaim(slotId,wKey){
   if(!confirm('Release this claim and return the slot to open?'))return;
-  delete S.pendingClaims[slotId];
+  delete S.pendingClaims[claimKey(wKey,slotId)];delete S.pendingClaims[slotId];
   save();cm();renderSchedule();
 }
 
@@ -1866,7 +1872,7 @@ function computeWAG(){
       const st2=ss(s);
       if(st2==='available'){
         // Check if pending claim
-        const claim=S.pendingClaims&&S.pendingClaims[s.id];
+        const claim=getClaim(s.id,isoDate(viewMon));
         if(claim)pendingHrs+=hrs;
         else openHrs+=hrs;
       } else if(!isOut&&(st2==='booked'||st2==='partial'||st2==='full'||st2==='fixed')){
