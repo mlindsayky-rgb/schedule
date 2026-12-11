@@ -1258,6 +1258,12 @@ function svSlot(id){if(role!=='mike')return;const s=findSlotInView(id);if(!s)ret
       _ps.forEach(pid=>{const cb=document.getElementById('close-req-'+pid);if(cb&&cb.checked){openReqs(pid).forEach(r=>{r.closed=true;});}});
     }
   }
+  // Manually filling a slot back in (typing a name, or logging Live Ball attendance) is the
+  // same as hitting Reinstate — don't leave it half-cancelled with a stale OUT-this-week flag.
+  if(s._outThisWeek){
+    const filled=s.type==='liveball'?s.attendance>0:s.roster.length>0;
+    if(filled){s._outThisWeek=false;delete s._originalLabel;delete s._originalRoster;}
+  }
   const vm=getViewMonday();
   if(isWeekStamped(vm)){alert('This week has been stamped for payroll and is read-only.');return;}
   if(weekOffset>0){
