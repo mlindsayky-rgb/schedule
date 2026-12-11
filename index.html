@@ -413,7 +413,8 @@ async function dbSave(k,v){
 function syncBar(cls,msg){const b=document.getElementById('sync-bar');b.textContent=msg;b.className=cls;if(cls==='ok')setTimeout(()=>{b.textContent='Live — changes sync automatically';b.className='';},2500);}
 
 // ── CONSTANTS ──
-const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday'];
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const WEEKDAYS_ONLY=['Monday','Tuesday','Wednesday','Thursday','Friday'];
 const ALLDAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const SHORT=['Mon','Tue','Wed','Thu','Fri'];
 const LT={
@@ -525,6 +526,8 @@ const SCC={Monday:{start:'10:00 AM',end:'12:30 PM',active:true,note:''},Tuesday:
 let S={slots:SEED.map(s=>({...s})),weekSlots:{},childcare:JSON.parse(JSON.stringify(SCC)),childcareDateNotes:{},people:[],notes:[],activities:[],requests:[],lifeEvents:[],pendingClaims:{},weekHistory:[],subPros:[],nextId:60};
 let pto={active:false,startDate:null,endDate:null,subs:{},notified:{},viewWeekOffset:0};
 let _ps=[],_st=null,_showArchived=false,_summaryExpanded=true,_logBadge=0,_logSeen=false;
+let weekendExpanded={};// manual expand state for empty Saturday/Sunday day-blocks, resets on reload
+function toggleWeekendDay(day){weekendExpanded[day]=!weekendExpanded[day];renderSchedule();}
 
 function openReqs(pid){return S.requests.filter(r=>r.personId===pid&&!r.closed);}
 function hasOpenReqs(pid){return openReqs(pid).length>0;}
@@ -1096,6 +1099,15 @@ DAYS.forEach(d=>bd[d]=[]);viewSlots.forEach(s=>{if(bd[s.day])bd[s.day].push(s)})
   const m=role==='mike';
   grid.innerHTML=DAYS.map(day=>{
     const slots=bd[day];
+    const isWeekend=day==='Saturday'||day==='Sunday';
+    if(isWeekend&&slots.length===0&&!weekendExpanded[day]){
+      return`<div class="day-block" style="opacity:.6">
+        <div class="day-header" style="cursor:pointer" onclick="toggleWeekendDay('${day}')">
+          <span class="day-name" style="font-size:12px">${day}</span>
+          <span style="font-size:11px;color:var(--gray);font-style:italic">No sessions &#8250;</span>
+        </div>
+      </div>`;
+    }
     const open=slots.filter(s=>ss(s)==='available').length;
     const badSlots=slots.filter(s=>(s.endM-s.startM)<=0);
     const longSlots=slots.filter(s=>(s.endM-s.startM)>180);
@@ -1140,7 +1152,7 @@ DAYS.forEach(d=>bd[d]=[]);viewSlots.forEach(s=>{if(bd[s.day])bd[s.day].push(s)})
     const hasPL=isPTO&&slots.some(s=>{const st2=ss(s);return!isF(s.type)&&s.type!=='liveball'&&(st2==='booked'||st2==='partial'||st2==='full')&&!pto.notified[s.id];});
     return`<div class="day-block${isPTO?(allDone?' pto-done':' pto-day'):''}">
       <div class="day-header">
-        <div style="display:flex;align-items:baseline"><span class="day-name">${day}</span>${hrs&&!isPTO?`<span class="day-hours">(${hrs})</span>`:''}</div>
+        <div style="display:flex;align-items:baseline"><span class="day-name">${day}</span>${(isWeekend&&slots.length===0)?`<span onclick="toggleWeekendDay('${day}')" style="cursor:pointer;font-size:11px;color:var(--gray);margin-left:8px">&#9650; hide</span>`:''}${hrs&&!isPTO?`<span class="day-hours">(${hrs})</span>`:''}</div>
         <span class="day-open-count">${badSlots.length?`<span style="color:#b45309;font-size:11px;font-style:italic" title="End time is before start time — hours not counted">&#9888; check times</span> `:longSlots.length?`<span style="color:#b45309;font-size:11px;font-style:italic" title="Slot is over 3 hours — check AM/PM">&#9888; long slot</span> `:''}${isPTO?'<span style="color:#fca5a5;font-size:11px;font-style:italic">PTO</span>':open?open+' open':''}</span>
       </div>
       <div class="day-slots">
@@ -1400,7 +1412,7 @@ function renderCC(){
       return`<span class="${cls}" onclick="viewLifeEvent(${e.id})" style="opacity:.85;font-weight:500;font-size:11px">&#128198; Next: ${label}${!isAppt?' — '+e.title:''}</span>`;
     }).join(' ');
   }
-  document.getElementById('cc-grid').innerHTML=DAYS.map(day=>{
+  document.getElementById('cc-grid').innerHTML=WEEKDAYS_ONLY.map(day=>{
     const cc=S.childcare[day]||{...DCC},m=role==='mike';
     const ccMon2=getCCViewMonday();
     const dayDate=isoDate(addDays(ccMon2,DAYS.indexOf(day)));
@@ -1608,7 +1620,7 @@ function seedWeekWithExceptions(weekMondayDate){
 // ── AUTO CLOSE WEEK ──
 function getWeekDates(mondayDate){
   const dates=[];
-  for(let i=0;i<5;i++){
+  for(let i=0;i<DAYS.length;i++){
     const d=addDays(mondayDate,i);
     dates.push({day:DAYS[i],date:isoDate(d)});
   }
