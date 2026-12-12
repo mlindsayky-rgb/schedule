@@ -1230,7 +1230,7 @@ function editSlot(id){if(role!=='mike')return;const s=findSlotInView(id);if(!s)r
     rs=`<div class="f"><div class="fl">Roster (${cap} spot${cap!==1?'s':''})</div><div id="slot-rc" class="rr">${bRC(id)}</div><div id="slot-ppk">${bPPk(id)}</div></div><div id="req-suggestion-area">${buildReqSuggestion()}</div>`;
   }
   const stSec=l.fixed||s.type==='liveball'||s.type==='private'?'':`<div class="f"><label>Status</label><select id="e-status"><option value="auto" ${s.status!=='blocked'&&s.status!=='booked'?'selected':''}>Auto</option><option value="booked" ${s.status==='booked'?'selected':''}>Booked</option><option value="blocked" ${s.status==='blocked'?'selected':''}>Blocked</option></select></div>`;
-  sm(`<h3>Edit Slot</h3><div class="f"><label>Label</label><input id="e-label" value="${s.label}"></div><div style="display:flex;gap:8px;margin-bottom:14px"><div style="flex:1"><div class="fl">Start</div><input id="e-start" value="${ss2}"></div><div style="flex:1"><div class="fl">End</div><input id="e-end" value="${es}"></div></div><div class="f"><label>Type</label><select id="e-type" onchange="uch()">${Object.entries(LT).map(([k,v])=>`<option value="${k}" ${s.type===k?'selected':''}>${v.label}${v.fixed?' \u2014 fixed':` (max ${v.cap})`}</option>`).join('')}</select><div class="ch" id="cap-hint">${l.fixed?'Fixed \u2014 no tracking':`Capacity: ${cap}`}</div></div>${stSec}${rs}<div class="ma">${((s.type==='private'&&(s.status==='booked'||s.roster.length>0)||s.type==='liveball'||s.type==='adult-team')&&!s._outThisWeek)?`<button class="btn btn-sm" style="background:#d97706;min-width:76px" onclick="markOutThisWeek(${id},'${isoDate(viewMonCheck)}')">OUT this week</button>`:''} ${s._outThisWeek?`<button class="btn btn-sm" style="background:#2d6a4f" onclick="reinstateThisWeek(${id},'${isoDate(viewMonCheck)}')">Reinstate</button>`:''}<button class="btn btn-sm bdg" onclick="delSlot(${id})">Delete</button><button class="btn btn-sm bcx" onclick="cm()">Cancel</button><button class="btn btn-sm" onclick="svSlot(${id})">Save</button></div>`);
+  sm(`<h3>Edit Slot</h3><div class="f"><label>Label</label><input id="e-label" value="${s.label}"></div><div style="display:flex;gap:8px;margin-bottom:14px"><div style="flex:1"><div class="fl">Start</div><input id="e-start" value="${ss2}"></div><div style="flex:1"><div class="fl">End</div><input id="e-end" value="${es}"></div></div><div class="f"><label>Type</label><select id="e-type" onchange="uch()">${Object.entries(LT).map(([k,v])=>`<option value="${k}" ${s.type===k?'selected':''}>${v.label}${v.fixed?' \u2014 fixed':` (max ${v.cap})`}</option>`).join('')}</select><div class="ch" id="cap-hint">${l.fixed?'Fixed \u2014 no tracking':`Capacity: ${cap}`}</div></div>${stSec}${rs}<div class="ma">${((s.type==='private'&&(s.status==='booked'||s.roster.length>0)||s.type==='liveball'||s.type==='adult-team'||(s.type==='group'&&s.roster.length>0))&&!s._outThisWeek)?`<button class="btn btn-sm" style="background:#d97706;min-width:76px" onclick="markOutThisWeek(${id},'${isoDate(viewMonCheck)}')">OUT this week</button>`:''} ${s._outThisWeek?`<button class="btn btn-sm" style="background:#2d6a4f" onclick="reinstateThisWeek(${id},'${isoDate(viewMonCheck)}')">Reinstate</button>`:''}<button class="btn btn-sm bdg" onclick="delSlot(${id})">Delete</button><button class="btn btn-sm bcx" onclick="cm()">Cancel</button><button class="btn btn-sm" onclick="svSlot(${id})">Save</button></div>`);
 }
 function uch(){const t=document.getElementById('e-type')?.value,l=LT[t],el=document.getElementById('cap-hint');if(el)el.textContent=l?.fixed?'Fixed \u2014 no tracking':`Capacity: ${l?.cap||1}`;}
 function svSlot(id){if(role!=='mike')return;const s=findSlotInView(id);if(!s)return;
@@ -2011,7 +2011,7 @@ function markOutThisWeek(slotId,wKey){
       ...S.weekSlots[wKey][wi],
       status:'available',
       roster:[],
-      label:(s.type==='liveball'||s.type==='adult-team')?s.label+' (cancelled)':'Lesson (open)',
+      label:(s.type==='liveball'||s.type==='adult-team'||s.type==='group')?s.label+' (cancelled)':'Lesson (open)',
       _outThisWeek:true,
       _originalLabel:s.label,
       _originalRoster:[...(s.roster||[])]
@@ -2022,7 +2022,7 @@ function markOutThisWeek(slotId,wKey){
       ...s,
       status:'available',
       roster:[],
-      label:(s.type==='liveball'||s.type==='adult-team')?s.label+' (cancelled)':'Lesson (open)',
+      label:(s.type==='liveball'||s.type==='adult-team'||s.type==='group')?s.label+' (cancelled)':'Lesson (open)',
       _outThisWeek:true,
       _originalLabel:s.label,
       _originalRoster:[...(s.roster||[])]
