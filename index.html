@@ -1230,7 +1230,7 @@ function editSlot(id){if(role!=='mike')return;const s=findSlotInView(id);if(!s)r
     rs=`<div class="f"><div class="fl">Roster (${cap} spot${cap!==1?'s':''})</div><div id="slot-rc" class="rr">${bRC(id)}</div><div id="slot-ppk">${bPPk(id)}</div></div><div id="req-suggestion-area">${buildReqSuggestion()}</div>`;
   }
   const stSec=l.fixed||s.type==='liveball'||s.type==='private'?'':`<div class="f"><label>Status</label><select id="e-status"><option value="auto" ${s.status!=='blocked'&&s.status!=='booked'?'selected':''}>Auto</option><option value="booked" ${s.status==='booked'?'selected':''}>Booked</option><option value="blocked" ${s.status==='blocked'?'selected':''}>Blocked</option></select></div>`;
-  sm(`<h3>Edit Slot</h3><div class="f"><label>Label</label><input id="e-label" value="${s.label}"></div><div style="display:flex;gap:8px;margin-bottom:14px"><div style="flex:1"><div class="fl">Start</div><input id="e-start" value="${ss2}"></div><div style="flex:1"><div class="fl">End</div><input id="e-end" value="${es}"></div></div><div class="f"><label>Type</label><select id="e-type" onchange="uch()">${Object.entries(LT).map(([k,v])=>`<option value="${k}" ${s.type===k?'selected':''}>${v.label}${v.fixed?' \u2014 fixed':` (max ${v.cap})`}</option>`).join('')}</select><div class="ch" id="cap-hint">${l.fixed?'Fixed \u2014 no tracking':`Capacity: ${cap}`}</div></div>${stSec}${rs}<div class="ma">${((s.type==='private'&&(s.status==='booked'||s.roster.length>0)||s.type==='liveball'||s.type==='adult-team'||(s.type==='group'&&s.roster.length>0))&&!s._outThisWeek)?`<button class="btn btn-sm" style="background:#d97706;min-width:76px" onclick="markOutThisWeek(${id},'${isoDate(viewMonCheck)}')">OUT this week</button>`:''} ${s._outThisWeek?`<button class="btn btn-sm" style="background:#2d6a4f" onclick="reinstateThisWeek(${id},'${isoDate(viewMonCheck)}')">Reinstate</button>`:''}<button class="btn btn-sm bdg" onclick="delSlot(${id})">Delete</button><button class="btn btn-sm bcx" onclick="cm()">Cancel</button><button class="btn btn-sm" onclick="svSlot(${id})">Save</button></div>`);
+  sm(`<h3>Edit Slot</h3><div class="f"><label>Label</label><input id="e-label" value="${s.label}"></div><div style="display:flex;gap:8px;margin-bottom:14px"><div style="flex:1"><div class="fl">Start</div><input id="e-start" value="${ss2}"></div><div style="flex:1"><div class="fl">End</div><input id="e-end" value="${es}"></div></div><div class="f"><label>Type</label><select id="e-type" onchange="uch()">${Object.entries(LT).map(([k,v])=>`<option value="${k}" ${s.type===k?'selected':''}>${v.label}${v.fixed?' \u2014 fixed':` (max ${v.cap})`}</option>`).join('')}</select><div class="ch" id="cap-hint">${l.fixed?'Fixed \u2014 no tracking':`Capacity: ${cap}`}</div></div>${stSec}${rs}<div class="ma">${((s.type==='private'&&(s.status==='booked'||s.roster.length>0)||s.type==='liveball'||s.type==='adult-team'||(s.type==='group'&&s.roster.length>0))&&!s._outThisWeek&&!s._blockedThisWeek)?`<button class="btn btn-sm" style="background:#d97706;min-width:76px" onclick="markOutThisWeek(${id},'${isoDate(viewMonCheck)}')">OUT this week</button><button class="btn btn-sm" style="background:#6b7280;min-width:76px" onclick="blockThisWeek(${id},'${isoDate(viewMonCheck)}')">Block this week</button>`:''} ${s._outThisWeek?`<button class="btn btn-sm" style="background:#2d6a4f" onclick="reinstateThisWeek(${id},'${isoDate(viewMonCheck)}')">Reinstate</button>`:''}${s._blockedThisWeek?`<button class="btn btn-sm" style="background:#2d6a4f" onclick="unblockThisWeek(${id},'${isoDate(viewMonCheck)}')">Unblock</button>`:''}<button class="btn btn-sm bdg" onclick="delSlot(${id})">Delete</button><button class="btn btn-sm bcx" onclick="cm()">Cancel</button><button class="btn btn-sm" onclick="svSlot(${id})">Save</button></div>`);
 }
 function uch(){const t=document.getElementById('e-type')?.value,l=LT[t],el=document.getElementById('cap-hint');if(el)el.textContent=l?.fixed?'Fixed \u2014 no tracking':`Capacity: ${l?.cap||1}`;}
 function svSlot(id){if(role!=='mike')return;const s=findSlotInView(id);if(!s)return;
@@ -1259,10 +1259,10 @@ function svSlot(id){if(role!=='mike')return;const s=findSlotInView(id);if(!s)ret
     }
   }
   // Manually filling a slot back in (typing a name, or logging Live Ball attendance) is the
-  // same as hitting Reinstate — don't leave it half-cancelled with a stale OUT-this-week flag.
-  if(s._outThisWeek){
+  // same as hitting Reinstate/Unblock — don't leave it half-cancelled with a stale flag.
+  if(s._outThisWeek||s._blockedThisWeek){
     const filled=s.type==='liveball'?s.attendance>0:s.roster.length>0;
-    if(filled){s._outThisWeek=false;delete s._originalLabel;delete s._originalRoster;}
+    if(filled){s._outThisWeek=false;s._blockedThisWeek=false;delete s._originalLabel;delete s._originalRoster;}
   }
   const vm=getViewMonday();
   if(isWeekStamped(vm)){alert('This week has been stamped for payroll and is read-only.');return;}
@@ -2043,6 +2043,49 @@ function reinstateThisWeek(slotId,wKey){
       roster:orig._originalRoster||[],
       label:orig._originalLabel||'Lesson',
       _outThisWeek:false
+    };
+  }
+  save();cm();renderSchedule();
+}
+
+// Blocked is like OUT this week (0 hours toward payroll) but — unlike OUT this week —
+// never shows as open/available to a client, since ss() only treats status 'available'
+// as open, and status 'blocked' already renders with its own distinct gray style.
+function blockThisWeek(slotId,wKey){
+  const s=findSlotInView(slotId);if(!s)return;
+  if(!wKey)wKey=isoDate(getViewMonday());
+  if(!S.weekSlots[wKey]){
+    S.weekSlots[wKey]=S.slots.map(x=>({...x}));
+  }
+  const wi=S.weekSlots[wKey].findIndex(x=>x.id===slotId);
+  const upd={
+    status:'blocked',
+    roster:[],
+    label:s.label+' (blocked)',
+    _blockedThisWeek:true,
+    _originalLabel:s.label,
+    _originalRoster:[...(s.roster||[])]
+  };
+  if(wi>=0){
+    S.weekSlots[wKey][wi]={...S.weekSlots[wKey][wi],...upd};
+  } else {
+    S.weekSlots[wKey].push({...s,...upd});
+  }
+  save();cm();renderSchedule();
+}
+
+function unblockThisWeek(slotId,wKey){
+  if(!wKey)wKey=isoDate(getViewMonday());
+  if(!S.weekSlots[wKey])return;
+  const wi=S.weekSlots[wKey].findIndex(x=>x.id===slotId);
+  if(wi>=0){
+    const orig=S.weekSlots[wKey][wi];
+    S.weekSlots[wKey][wi]={
+      ...orig,
+      status:'booked',
+      roster:orig._originalRoster||[],
+      label:orig._originalLabel||'Lesson',
+      _blockedThisWeek:false
     };
   }
   save();cm();renderSchedule();
