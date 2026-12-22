@@ -2039,7 +2039,7 @@ function reinstateThisWeek(slotId,wKey){
     const orig=S.weekSlots[wKey][wi];
     S.weekSlots[wKey][wi]={
       ...orig,
-      status:'booked',
+      status:isF(orig.type)?'fixed':'booked',
       roster:orig._originalRoster||[],
       label:orig._originalLabel||'Lesson',
       _outThisWeek:false
@@ -2082,7 +2082,7 @@ function unblockThisWeek(slotId,wKey){
     const orig=S.weekSlots[wKey][wi];
     S.weekSlots[wKey][wi]={
       ...orig,
-      status:'booked',
+      status:isF(orig.type)?'fixed':'booked',
       roster:orig._originalRoster||[],
       label:orig._originalLabel||'Lesson',
       _blockedThisWeek:false
