@@ -1119,7 +1119,7 @@ DAYS.forEach(d=>bd[d]=[]);viewSlots.forEach(s=>{if(bd[s.day])bd[s.day].push(s)})
     const hrs=fhr(dayIsPTO?0:slots.filter(s=>{
       const st=ss(s);
       if(s.type==='team-meeting')return false;
-      if(s._outThisWeek)return false;
+      if(s._outThisWeek||s._blockedThisWeek)return false;
       if(st==='blocked')return false;
       // Past/in-progress Live Ball counts as worked even before attendance is entered
       if(s.type==='liveball'){
@@ -1670,7 +1670,7 @@ function autoCloseWeek(silent=true){
     }
     daySlots.forEach(s=>{
       if(s.type==='blocked'||s.type==='team-meeting')return;
-      if(s._outThisWeek)return; // Skip OUT this week slots
+      if(s._outThisWeek||s._blockedThisWeek)return; // Skip OUT/blocked this week slots
       const st=ss(s);
       // The week is closed, so a Live Ball that was on the schedule ran — count it even if
       // attendance was never entered. Matches the Week at a Glance rule.
@@ -1864,11 +1864,13 @@ function computeWAG(){
     const slotFuture=slotDate>todayStr||(slotDate===todayStr&&s.startM>nowMinutes);
     // Check if PTO day — use ptoDates() for accurate weekday-only check
     const isSlotPTO=ptoDates().includes(slotDate);
-    // Check if OUT this week (from weekSlots)
+    // Check if OUT or blocked this week (from weekSlots) — fixed-type slots (team/clinic)
+    // always resolve to 'fixed' via ss() regardless of status, so these flags are the only
+    // way to catch a cancelled/blocked team slot; status alone isn't enough for those types.
     const wKey=isoDate(viewMon);
     const weekCopy=S.weekSlots[wKey];
     const weekSlot=weekCopy?weekCopy.find(x=>x.id===s.id):null;
-    const isOut=weekSlot&&weekSlot._outThisWeek;
+    const isOut=weekSlot&&(weekSlot._outThisWeek||weekSlot._blockedThisWeek);
     // Check if slot was actually worked (booked/fixed, not open/available)
     const st2wag=ss(s);
     const wasWorked=(st2wag==='booked'||st2wag==='partial'||st2wag==='full'||st2wag==='fixed'||(s.type==='liveball'&&(slotPast||slotInProgress)))&&s.type!=='team-meeting';
